@@ -1,4 +1,4 @@
-# 闲人二手 · 校园二手交易平台
+# 闲人二手 · 校园二手AI交易平台
 
 一个功能完整的校园二手商品交易平台，采用 **Vue 3 前端 + Spring Cloud 微服务** 架构，支持商品发布与浏览、订单、实时聊天、**智能客服（DeepSeek）**、信用评级等能力。
 
@@ -131,8 +131,16 @@ sequenceDiagram
 | 2 | 商品详情 | `docs/images/showcase-02-goods-detail.png` |
 | 3 | 聊天 / 智能客服 | `docs/images/showcase-03-chat-ai.png` |
 | 4 | 发布商品 / 下单 | `docs/images/showcase-04-publish-order.png` `docs/images/showcase-04-publish-order2.png`|
-| 5 | 抢优惠券 | `docs/images/showcase-05-profile-orders.png` |
+| 5 | 抢优惠券 | `docs/images/showcase-05-profile-order.png` |
 
+### 项目截图（已上传到仓库后可直接显示）
+
+![首页 / 商品列表](docs/images/showcase-01-home.png)
+![商品详情](docs/images/showcase-02-goods-detail.png)
+![聊天与智能客服](docs/images/showcase-03-chat-ai.png)
+![发布商品与下单](docs/images/showcase-04-publish-order.png)
+![发布商品与下单(2)](docs/images/showcase-04-publish-order2.png)
+![抢优惠券](docs/images/showcase-05-profile-order.png)
 
 ## 📁 项目结构
 
@@ -219,8 +227,7 @@ CREATE DATABASE secondhand_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 典型做法：在 IDE 中分别运行 `GatewayApplication` 与各 `Service*Application`，或使用多个终端对各模块执行 `mvn spring-boot:run`。
 
 - **Nacos**：若要在配置中心统一管理参数，需先启动 **Nacos（默认 8848）**，并在控制台创建各 **`secondhand-*.yml`**（见 **「Nacos 配置说明」**）。
-可在idea启动的时候注入key,如下图所示
-`docs/images/showcase-05-profile-orders.png`
+可在 IDE（Run Configuration）里通过环境变量注入 `DEEPSEEK_API_KEY`（示例截图可自行补充）。
 
 - **仅本地调试**：`spring.config.import` 使用了 **`optional:nacos:...`**，Nacos 未启动时仍可主要靠各模块本地 `application.yml` 启动（以你本机配置为准）。
 
