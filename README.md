@@ -120,7 +120,7 @@ sequenceDiagram
   SC-->>U: WebSocket ai_stream_end
 ```
 
-## 🖼️ 项目展示（请自行替换截图）
+## 🖼️ 项目展示
 
 
 
