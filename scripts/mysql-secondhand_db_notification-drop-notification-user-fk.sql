@@ -11,7 +11,24 @@
 
 USE secondhand_db_notification;
 
-ALTER TABLE `notification` DROP FOREIGN KEY `notification_ibfk_1`;
+-- 如果外键不存在也要避免初始化失败：先判断再 DROP
+SET @fk_exists := (
+  SELECT COUNT(*)
+  FROM information_schema.KEY_COLUMN_USAGE
+  WHERE TABLE_SCHEMA = 'secondhand_db_notification'
+    AND TABLE_NAME = 'notification'
+    AND CONSTRAINT_NAME = 'notification_ibfk_1'
+);
+
+SET @sql := IF(
+  @fk_exists > 0,
+  'ALTER TABLE `notification` DROP FOREIGN KEY `notification_ibfk_1`;',
+  'SELECT 1;'
+);
+
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 -- 可选：删除无用索引（如果存在）
 -- ALTER TABLE `notification` DROP INDEX `idx_user`;

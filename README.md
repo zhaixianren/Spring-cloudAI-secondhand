@@ -122,18 +122,7 @@ sequenceDiagram
 
 ## 🖼️ 项目展示（请自行替换截图）
 
-> 建议在仓库中创建目录 **`docs/images/`**，将展示图放入后，把下面路径改成你的文件名（或取消注释）。  
-> GitHub 会直接渲染 Markdown 图片；若文件尚未上传，会显示裂图，属正常现象。
 
-| 序号 | 说明 | 占位路径（请替换） |
-|:---:|:---|:---|
-| 1 | 首页 / 商品列表 | `docs/images/showcase-01-home.png` |
-| 2 | 商品详情 | `docs/images/showcase-02-goods-detail.png` |
-| 3 | 聊天 / 智能客服 | `docs/images/showcase-03-chat-ai.png` |
-| 4 | 发布商品 / 下单 | `docs/images/showcase-04-publish-order.png` `docs/images/showcase-04-publish-order2.png`|
-| 5 | 抢优惠券 | `docs/images/showcase-05-profile-order.png` |
-
-### 项目截图（已上传到仓库后可直接显示）
 
 ![首页 / 商品列表](docs/images/showcase-01-home.png)
 ![商品详情](docs/images/showcase-02-goods-detail.png)
@@ -255,7 +244,7 @@ npm run dev
 
 ### 本地启动 Nacos
 
-1. 下载并启动 [Nacos](https://nacos.io/) **2.x**（单机模式即可），默认控制台：`http://localhost:8848/nacos`（默认账号密码见官方文档）。
+1. 下载并启动 [Nacos](https://nacos.io/) **2.x**（单机模式即可 -m standalone），默认控制台：`http://localhost:8848/nacos`。
 2. 确保端口 **8848** 未被占用；服务与网关默认连 `localhost:8848`。
 
 ### 控制台里要配什么
