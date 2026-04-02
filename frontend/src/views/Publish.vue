@@ -83,17 +83,18 @@ async function handleSubmit() {
   }
   loading.value = true
   try {
-    const params = new URLSearchParams()
-    params.append('title', form.value.title)
-    params.append('categoryId', form.value.categoryId)
-    params.append('description', form.value.description)
-    params.append('price', form.value.price)
-    if (form.value.originalPrice) {
-      params.append('originalPrice', form.value.originalPrice)
+    // 后端为 @RequestBody PublishGoodsRequest，必须为 application/json（用表单会 415）
+    const body = {
+      title: form.value.title,
+      categoryId: Number(form.value.categoryId),
+      description: form.value.description,
+      price: Number(form.value.price)
     }
-    const res = await api.post('/goods/publish', params, {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-    })
+    if (form.value.originalPrice != null && form.value.originalPrice !== '') {
+      body.originalPrice = Number(form.value.originalPrice)
+    }
+    const res = await api.post('/goods/publish', body)
+    console.log('发布商品响应:', res.data)
     if (res.data.code === 0) {
       const goodsId = res.data.data.goodsId
       console.log('========== 开始上传图片 ==========')
@@ -201,6 +202,8 @@ async function handleSubmit() {
       console.log('========== 图片上传完成 ==========')
       ElMessage.success('发布成功，等待审核')
       router.push('/')
+    } else {
+      ElMessage.error(res.data.message || '发布失败，请检查分类/登录状态')
     }
   } catch (e) {
     console.error('发布失败:', e)

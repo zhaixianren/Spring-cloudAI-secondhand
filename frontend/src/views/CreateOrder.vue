@@ -48,7 +48,7 @@
         <!-- 操作按钮 -->
         <div class="order-actions">
           <el-button @click="goBack">返回</el-button>
-          <el-button type="primary" @click="handleCreateOrder" :loading="loading" class="confirm-btn">
+          <el-button type="primary" @click="handleCreateOrder" :loading="loading" :disabled="loading" class="confirm-btn">
             确认购买
           </el-button>
         </div>
@@ -135,6 +135,7 @@ function goBack() {
 }
 
 async function handleCreateOrder() {
+  if (loading.value) return
   // 验证表单
   if (!orderForm.value.receiverName || !orderForm.value.receiverName.trim()) {
     ElMessage.warning('请输入收货人姓名')
@@ -172,10 +173,10 @@ async function handleCreateOrder() {
 
       if (confirmRes.data.code === 0) {
         ElMessage.success('下单成功！')
-        // 跳转到订单详情页
         router.push(`/order/${orderId}`)
       } else {
-        ElMessage.error(confirmRes.data.message || '确认购买失败')
+        ElMessage.warning((confirmRes.data.message || '确认购买未完成') + '，已为您打开该订单，可在详情页继续操作。')
+        router.push(`/order/${orderId}`)
       }
     } else {
       ElMessage.error(createRes.data.message || '创建订单失败')

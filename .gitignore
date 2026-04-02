@@ -1,0 +1,48 @@
+# Maven
+**/target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+release.properties
+
+# Node / 前端
+**/node_modules/
+**/dist/
+**/npm-debug.log*
+**/.pnpm-debug.log*
+
+# 本地环境（勿提交真实密钥）
+.env
+.env.local
+.env.*.local
+!.env.example
+Redis-压测对照表.md
+执行计划.md
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.project
+.classpath
+.settings/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 日志与临时文件
+*.log
+logs/
+*.tmp
+*.bak
+
+# 本地上传目录（若放在仓库根目录）
+uploads/
+**/uploads/
+
+# Cursor / MCP（可选，避免个人环境进仓库）
+.cursor/

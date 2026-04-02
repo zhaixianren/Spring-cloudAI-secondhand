@@ -11,6 +11,22 @@ const api = axios.create({
 // 请求拦截器 - 添加请求日志
 api.interceptors.request.use(
   config => {
+    const token = localStorage.getItem('accessToken')
+    const url = config.url || ''
+    const isAuthEndpoint = url.startsWith('/auth/login')
+      || url.startsWith('/auth/login-by-code')
+      || url.startsWith('/auth/register')
+      || url.startsWith('/auth/send-code')
+
+    config.headers = config.headers || {}
+    // 登录/注册相关接口不应携带历史 token，避免旧 token 干扰鉴权链路
+    if (isAuthEndpoint) {
+      delete config.headers.Authorization
+    } else if (token) {
+      const normalizedToken = token.startsWith('Bearer ') ? token.slice(7) : token
+      // 统一强制覆盖注入 Authorization，避免个别请求对象导致 header 丢失
+      config.headers.Authorization = `Bearer ${normalizedToken}`
+    }
     console.log('发送请求:', config.method?.toUpperCase(), config.url, config.params || config.data)
     return config
   },
@@ -35,12 +51,10 @@ api.interceptors.response.use(
     return response
   },
   error => {
-    // 401错误静默处理，不显示错误提示（避免重复弹出）
+    // 401 不再在这里全局 logout：
+    // 某些边缘接口（如未读数）401 会导致“刚登录立刻被登出”的误判。
+    // 登录态统一交给业务侧显式调用 /auth/me 决定。
     if (error.response?.status === 401) {
-      const userStore = useUserStore()
-      // 不显示错误提示，直接清除登录状态
-      userStore.logout()
-      // 不在这里显示消息，让页面组件处理跳转
       return Promise.reject(error)
     }
     

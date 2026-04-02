@@ -1,0 +1,49 @@
+# Git
+.git
+.gitignore
+
+# IDE
+.idea
+.vscode
+*.iml
+
+# Node modules
+node_modules
+npm-debug.log
+package-lock.json
+
+# Build outputs
+dist
+target
+*.jar
+*.war
+
+# Logs
+*.log
+logs
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Uploads (will be mounted as volume)
+uploads/*
+!uploads/.gitkeep
+
+# Test files
+*.test.js
+*.spec.js
+__tests__
+
+# Documentation (保留重要文档，但忽略其他)
+# 注意：客户部署时可能需要文档，所以不忽略 .md 文件
+# 如果镜像太大，可以取消下面的注释来忽略文档
+# *.md
+# !README.md
+
+

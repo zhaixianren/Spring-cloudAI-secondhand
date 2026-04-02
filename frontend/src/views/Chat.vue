@@ -1,6 +1,7 @@
 <template>
   <div class="chat-page">
     <Header />
+    <FloatingActions />
     <div class="chat-container">
       <!-- 左侧会话列表 -->
       <div class="session-list">
@@ -36,7 +37,7 @@
             <el-avatar :src="getAvatarUrl(session.otherUser?.avatarUrl)" :size="50" />
             <div class="session-info">
               <div class="session-name-row">
-                <span class="session-name">{{ session.otherUser?.nickname || '用户' + session.otherUser?.userId }}</span>
+                <span class="session-name">{{ displayOtherName(session) }}</span>
                 <span v-if="session.unreadCount > 0" class="unread-badge">{{ session.unreadCount }}</span>
               </div>
               <div class="session-last-message">{{ session.lastMessage || '暂无消息' }}</div>
@@ -74,6 +75,11 @@
                   <el-tag v-if="!notification.isRead" type="warning" size="small">未读</el-tag>
                 </div>
                 <div class="notification-content-text">{{ notification.content }}</div>
+                <div v-if="notification.actionUrl" class="notification-action-row" @click.stop>
+                  <el-button link type="primary" @click="goNotificationOrder(notification)">
+                    查看订单并发货 →
+                  </el-button>
+                </div>
                 <div class="notification-time">{{ formatTime(notification.createTime) }}</div>
               </div>
             </div>
@@ -87,15 +93,13 @@
         <div v-else class="chat-content">
           <!-- 聊天头部 -->
           <div class="chat-header">
-          <div class="chat-header-info">
-            <el-avatar :src="getAvatarUrl(currentSession.otherUser?.avatarUrl)" :size="40" />
-            <span class="chat-user-name">{{ currentSession.otherUser?.nickname || '用户' + currentSession.otherUser?.userId }}</span>
-            <span class="connection-status" :class="{ 'connected': websocketService.isConnected(), 'disconnected': !websocketService.isConnected() }">
-              <el-icon v-if="websocketService.isConnected()"><CircleCheckFilled /></el-icon>
-              <el-icon v-else><WarningFilled /></el-icon>
-              {{ websocketService.isConnected() ? '实时连接' : '轮询模式' }}
-            </span>
-          </div>
+            <div class="chat-header-info">
+              <el-avatar :src="getAvatarUrl(currentSession.otherUser?.avatarUrl)" :size="44" />
+              <div class="chat-header-text">
+                <span class="chat-user-name">{{ displayOtherName(currentSession) }}</span>
+                <span class="chat-user-sub">校园二手 · 私信</span>
+              </div>
+            </div>
           </div>
 
           <!-- 消息列表 -->
@@ -104,34 +108,106 @@
               <div
                 v-for="msg in messages"
                 :key="msg.messageId"
-                class="message-item"
-                :class="{ 'message-sent': msg.senderId === userId, 'message-received': msg.senderId !== userId }"
+                class="message-row"
+                :class="{
+                  'from-me': msg.senderId === userId,
+                  'from-peer': msg.senderId !== userId,
+                  'message-pending-ai': msg._customerPending
+                }"
               >
-                <div class="message-content">
-                  <div class="message-text">{{ msg.content }}</div>
-                  <div class="message-time">{{ formatMessageTime(msg.createTime) }}</div>
+                <el-avatar
+                  v-if="msg.senderId !== userId"
+                  :src="getAvatarUrl(currentSession.otherUser?.avatarUrl)"
+                  :size="40"
+                  class="msg-avatar msg-avatar-peer"
+                />
+                <div class="message-bubble-col">
+                  <div
+                    class="message-bubble"
+                    :class="{
+                      'bubble-me': msg.senderId === userId,
+                      'bubble-peer': msg.senderId !== userId,
+                      'bubble-pending': msg._customerPending
+                    }"
+                  >
+                    <template v-if="msg._customerPending">
+                      <div class="customer-pending-inner">
+                        <div class="pending-header">
+                          <span class="pending-icon" aria-hidden="true">✦</span>
+                          <span>智能助手</span>
+                        </div>
+                        <p class="pending-hint">正在理解你的问题并生成回复…</p>
+                        <div class="pending-progress" aria-hidden="true">
+                          <span class="pending-progress-bar" />
+                        </div>
+                        <div class="pending-dots" aria-hidden="true">
+                          <span /><span /><span />
+                        </div>
+                      </div>
+                    </template>
+                    <template v-else>
+                      <div class="message-text">
+                        {{ msg.content }}
+                      </div>
+                      <div class="message-time">{{ formatMessageTime(msg.createTime) }}</div>
+                    </template>
+                  </div>
                 </div>
+                <el-avatar
+                  v-if="msg.senderId === userId"
+                  :src="getAvatarUrl(userStore.avatarUrl)"
+                  :size="40"
+                  class="msg-avatar msg-avatar-me"
+                />
               </div>
               <el-empty v-if="!messagesLoading && messages.length === 0" description="暂无消息，开始聊天吧" />
             </div>
           </div>
 
-          <!-- 输入框 -->
+          <!-- 输入区（闲鱼式：工具栏 + 输入 + 黄按钮） -->
           <div class="chat-input">
-            <el-input
-              v-model="inputMessage"
-              type="textarea"
-              :rows="3"
-              placeholder="输入消息..."
-              @keydown.ctrl.enter="sendMessage"
-              @keydown.meta.enter="sendMessage"
-            />
-            <div class="input-actions">
-              <el-button type="primary" @click="sendMessage" :disabled="!inputMessage.trim() || sending">
-                <el-icon><Promotion /></el-icon>
-                发送
-              </el-button>
+            <div class="chat-input-panel">
+              <div class="chat-input-toolbar">
+                <span
+                  class="toolbar-icon-wrap"
+                  title="发送图片"
+                  role="button"
+                  tabindex="0"
+                  @click="onToolbarImageTip"
+                  @keydown.enter.prevent="onToolbarImageTip"
+                ><el-icon><Picture /></el-icon></span>
+                <span
+                  class="toolbar-icon-wrap"
+                  title="发送文件"
+                  role="button"
+                  tabindex="0"
+                  @click="onToolbarFileTip"
+                  @keydown.enter.prevent="onToolbarFileTip"
+                ><el-icon><Folder /></el-icon></span>
+                <span class="toolbar-icon-wrap toolbar-icon-disabled" title="截图（未接入）" aria-hidden="true"><el-icon><Camera /></el-icon></span>
+                <span class="toolbar-icon-wrap toolbar-icon-disabled" title="位置（未接入）" aria-hidden="true"><el-icon><Location /></el-icon></span>
+                <span class="toolbar-icon-wrap toolbar-icon-disabled" title="表情（未接入）" aria-hidden="true"><el-icon><ChatDotRound /></el-icon></span>
+              </div>
+              <div class="chat-input-inner">
+                <el-input
+                  v-model="inputMessage"
+                  class="chat-textarea-input"
+                  type="textarea"
+                  :rows="3"
+                  :placeholder="chatInputPlaceholder"
+                  @keydown="onChatInputKeydown"
+                />
+                <el-button
+                  class="send-fab"
+                  round
+                  :disabled="!inputMessage.trim() || sending"
+                  @click="sendMessage"
+                >
+                  发送
+                </el-button>
+              </div>
             </div>
+            <p class="input-hint">按 Enter 发送或点击发送；Shift+Enter 换行</p>
           </div>
         </div>
       </div>
@@ -140,14 +216,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Promotion, CircleCheckFilled, WarningFilled, Bell } from '@element-plus/icons-vue'
+import { Bell, Picture, Folder, Camera, Location, ChatDotRound } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
+import FloatingActions from '@/components/FloatingActions.vue'
 import api from '@/utils/api'
 import websocketService from '@/utils/websocket'
 import { useUserStore } from '@/stores/user'
+import { CUSTOMER_SERVICE_USER_ID, CUSTOMER_SERVICE_DISPLAY_NAME } from '@/config/customerService'
+import { resolveAvatarUrl } from '@/utils/avatarUrl'
 
 const router = useRouter()
 const route = useRoute()
@@ -171,15 +250,56 @@ const notificationsLoading = ref(false)
 const unreadNotificationCount = ref(0)
 const notificationPollingTimer = ref(null)
 
+const chatInputPlaceholder = computed(() => {
+  if (currentSession.value && otherUserIdOf(currentSession.value) === CUSTOMER_SERVICE_USER_ID) {
+    return '请输入消息，向智能客服提问…'
+  }
+  return '请输入消息。按 Enter 发送或点击发送按钮'
+})
+
+function onToolbarImageTip() {
+  ElMessage.info({
+    message:
+      '发送图片需后端在聊天里支持消息类型与附件（如 messageType + 图片 URL），并增加上传接口；前端可再接图片选择与预览。当前仅支持文字。',
+    duration: 5000,
+    showClose: true
+  })
+}
+
+function onToolbarFileTip() {
+  ElMessage.info({
+    message:
+      '发送文件同理：需约定消息类型、文件存储与安全校验（类型/大小）。工作量中等，可与图片共用一套上传与消息结构。',
+    duration: 5000,
+    showClose: true
+  })
+}
+
+function onChatInputKeydown(e) {
+  if (e.key !== 'Enter') return
+  if (e.shiftKey) return
+  if (e.isComposing) return
+  e.preventDefault()
+  sendMessage()
+}
+
+function otherUserIdOf(session) {
+  if (!session) return null
+  return session.otherUserId ?? session.otherUser?.userId ?? null
+}
+
+/** 会话列表/顶栏：官方客服固定显示「闲人客服」，便于后续接 AI 时仍用同一入口 */
+function displayOtherName(session) {
+  if (!session) return ''
+  const oid = otherUserIdOf(session)
+  if (oid === CUSTOMER_SERVICE_USER_ID) {
+    return CUSTOMER_SERVICE_DISPLAY_NAME
+  }
+  return session.otherUser?.nickname || (oid != null ? '用户' + oid : '用户')
+}
+
 function getAvatarUrl(url) {
-  if (!url) return '/uploads/default_avatar.png'
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    return url
-  }
-  if (url.startsWith('/')) {
-    return url
-  }
-  return '/uploads/' + url
+  return resolveAvatarUrl(url)
 }
 
 function formatTime(dateStr) {
@@ -238,7 +358,9 @@ async function loadMessages(sessionId) {
       params: { sessionId, page: 1, size: 100 }
     })
     if (res.data.code === 0) {
+      clearTypingTimers()
       messages.value = res.data.data.records || []
+      sortMessagesChronological()
       // 滚动到底部
       await nextTick()
       scrollToBottom()
@@ -259,6 +381,64 @@ function scrollToBottom() {
   }
 }
 
+/** 按时间先后排序，避免乐观更新 messageId（过大）与库自增 id 混排导致 AI 回复跑到用户消息上面 */
+
+/** 等待客服（AI）回复时的占位气泡超时清理 */
+let customerPendingSafetyTimer = null
+
+function clearCustomerPendingSafetyTimer() {
+  if (customerPendingSafetyTimer != null) {
+    clearTimeout(customerPendingSafetyTimer)
+    customerPendingSafetyTimer = null
+  }
+}
+
+function removeCustomerPendingPlaceholder() {
+  clearCustomerPendingSafetyTimer()
+  messages.value = messages.value.filter(
+    (m) => !m._customerPending && !String(m.messageId).startsWith('customer-pending-')
+  )
+}
+
+/** 用户向官方客服发消息后立刻展示「正在回复」占位，避免空白等待 */
+function startCustomerPendingResponse(sessionId) {
+  if (!currentSession.value || otherUserIdOf(currentSession.value) !== CUSTOMER_SERVICE_USER_ID) {
+    return
+  }
+  removeCustomerPendingPlaceholder()
+  messages.value.push({
+    messageId: `customer-pending-${Date.now()}`,
+    sessionId: sessionId ?? currentSessionId.value ?? null,
+    senderId: CUSTOMER_SERVICE_USER_ID,
+    receiverId: userId.value,
+    content: '',
+    _customerPending: true,
+    createTime: new Date().toISOString()
+  })
+  sortMessagesChronological()
+  nextTick(() => scrollToBottom())
+  customerPendingSafetyTimer = setTimeout(() => {
+    removeCustomerPendingPlaceholder()
+    customerPendingSafetyTimer = null
+  }, 90000)
+}
+
+function clearTypingTimers() {
+  removeCustomerPendingPlaceholder()
+}
+
+function sortMessagesChronological() {
+  messages.value.sort((a, b) => {
+    const ta = new Date(a.createTime || 0).getTime()
+    const tb = new Date(b.createTime || 0).getTime()
+    if (ta !== tb) return ta - tb
+    const na = typeof a.messageId === 'number' ? a.messageId : parseInt(String(a.messageId), 10)
+    const nb = typeof b.messageId === 'number' ? b.messageId : parseInt(String(b.messageId), 10)
+    if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb
+    return String(a.messageId).localeCompare(String(b.messageId))
+  })
+}
+
 function selectSession(session) {
   showNotifications.value = false
   stopNotificationPolling()
@@ -277,12 +457,17 @@ async function sendMessage() {
     return
   }
 
-  const content = inputMessage.value.trim()
-  const receiverId = currentSession.value.otherUser.userId
-  const sessionId = currentSession.value.sessionId
-
-  sending.value = true
   try {
+    const content = inputMessage.value.trim()
+    const receiverId = currentSession.value?.otherUser?.userId || currentSession.value?.otherUserId
+    const sessionId = currentSession.value?.sessionId
+
+    if (!receiverId) {
+      ElMessage.error('会话接收方信息缺失，请刷新页面后重试')
+      return
+    }
+
+    sending.value = true
     // 检查WebSocket连接状态
     const wsConnected = websocketService.isConnected()
     
@@ -293,7 +478,7 @@ async function sendMessage() {
       if (sent) {
         // 立即添加到消息列表（乐观更新）
         const tempMessage = {
-          messageId: Date.now(),
+          messageId: `client-temp-${Date.now()}`,
           sessionId,
           senderId: userId.value,
           receiverId,
@@ -303,7 +488,11 @@ async function sendMessage() {
           createTime: new Date().toISOString()
         }
         messages.value.push(tempMessage)
+        sortMessagesChronological()
         inputMessage.value = ''
+        if (receiverId === CUSTOMER_SERVICE_USER_ID) {
+          startCustomerPendingResponse(sessionId || currentSessionId.value)
+        }
         
         await nextTick()
         scrollToBottom()
@@ -363,7 +552,11 @@ async function sendMessageViaHttp(senderId, receiverId, sessionId, content) {
         createTime: new Date().toISOString()
       }
       messages.value.push(message)
+      sortMessagesChronological()
       inputMessage.value = ''
+      if (receiverId === CUSTOMER_SERVICE_USER_ID) {
+        startCustomerPendingResponse(actualSessionId)
+      }
       
       await nextTick()
       scrollToBottom()
@@ -381,14 +574,102 @@ async function sendMessageViaHttp(senderId, receiverId, sessionId, content) {
 
 function handleWebSocketMessage(data) {
   console.log('收到WebSocket消息:', data)
+  const sid = data.sessionId
+
+  /** 智能客服流式：先占位再增量，最后替换为真实 messageId */
+  if (data.type === 'ai_stream_start') {
+    if (sid === currentSessionId.value && data.senderId === CUSTOMER_SERVICE_USER_ID) {
+      removeCustomerPendingPlaceholder()
+      messages.value.push({
+        messageId: `stream-${data.streamId}`,
+        streamId: data.streamId,
+        sessionId: data.sessionId,
+        senderId: data.senderId,
+        receiverId: data.receiverId,
+        content: '',
+        _streaming: true,
+        messageType: 0,
+        isRead: 1,
+        createTime: new Date(data.timestamp).toISOString()
+      })
+      sortMessagesChronological()
+      nextTick(() => scrollToBottom())
+    }
+    return
+  }
+
+  if (data.type === 'ai_stream_delta') {
+    if (sid === currentSessionId.value && data.senderId === CUSTOMER_SERVICE_USER_ID) {
+      const idx = messages.value.findIndex(
+        (m) => m.streamId === data.streamId || m.messageId === `stream-${data.streamId}`
+      )
+      if (idx >= 0) {
+        messages.value[idx].content = data.content || ''
+        nextTick(() => scrollToBottom())
+      }
+    }
+    return
+  }
+
+  if (data.type === 'ai_stream_end') {
+    if (sid === currentSessionId.value && data.senderId === CUSTOMER_SERVICE_USER_ID) {
+      const idx = messages.value.findIndex(
+        (m) => m.streamId === data.streamId || m.messageId === `stream-${data.streamId}`
+      )
+      const finalMsg = {
+        messageId: data.messageId,
+        sessionId: data.sessionId,
+        senderId: data.senderId,
+        receiverId: data.receiverId,
+        content: data.content,
+        messageType: 0,
+        isRead: 1,
+        createTime: new Date(data.timestamp).toISOString()
+      }
+      if (idx >= 0) {
+        messages.value.splice(idx, 1, finalMsg)
+      } else {
+        removeCustomerPendingPlaceholder()
+        if (!messages.value.some((m) => m.messageId === data.messageId)) {
+          messages.value.push(finalMsg)
+        }
+      }
+      sortMessagesChronological()
+      nextTick(() => scrollToBottom())
+    }
+    loadSessionList()
+    return
+  }
+
   if (data.type === 'message') {
     // 如果是当前会话的消息，添加到消息列表
     if (data.sessionId === currentSessionId.value || 
-        (currentSession.value && data.senderId === currentSession.value.otherUser.userId)) {
+        (currentSession.value && data.senderId === currentSession.value.otherUser?.userId)) {
+      // 自己发出的消息回显：去掉对应的乐观占位，避免两条「你好」与 id 错乱
+      if (
+        userId.value != null &&
+        data.senderId === userId.value &&
+        data.sessionId === currentSessionId.value
+      ) {
+        messages.value = messages.value.filter(
+          (m) =>
+            !(
+              String(m.messageId).startsWith('client-temp-') &&
+              m.senderId === userId.value &&
+              m.content === data.content
+            )
+        )
+      }
       // 检查消息是否已存在（避免重复）
       const exists = messages.value.some(m => m.messageId === data.messageId)
       if (!exists) {
-        messages.value.push({
+        if (
+          data.senderId === CUSTOMER_SERVICE_USER_ID &&
+          data.sessionId === currentSessionId.value
+        ) {
+          removeCustomerPendingPlaceholder()
+        }
+        const incoming = {
           messageId: data.messageId,
           sessionId: data.sessionId,
           senderId: data.senderId,
@@ -397,7 +678,9 @@ function handleWebSocketMessage(data) {
           messageType: 0,
           isRead: 1,
           createTime: new Date(data.timestamp).toISOString()
-        })
+        }
+        messages.value.push(incoming)
+        sortMessagesChronological()
         nextTick(() => scrollToBottom())
       }
     }
@@ -542,10 +825,19 @@ async function checkNewMessages() {
       let hasNewMessages = false
       newMessages.forEach(msg => {
         if (!currentMessageIds.has(msg.messageId)) {
+          if (
+            msg.senderId === CUSTOMER_SERVICE_USER_ID &&
+            msg.sessionId === currentSessionId.value
+          ) {
+            removeCustomerPendingPlaceholder()
+          }
           messages.value.push(msg)
           hasNewMessages = true
         }
       })
+      if (hasNewMessages) {
+        sortMessagesChronological()
+      }
       
       // 如果有新消息，滚动到底部
       if (hasNewMessages) {
@@ -598,6 +890,17 @@ async function openChatWithUser(otherUserId, goodsId) {
     ElMessage.error('打开聊天失败: ' + (e.response?.data?.message || e.message))
   }
 }
+
+watch(
+  () => route.params.userId,
+  async (newId, oldId) => {
+    if (!userStore.isLoggedIn) return
+    if (!newId) return
+    if (newId === oldId) return
+    const goodsId = route.query.goodsId ? parseInt(route.query.goodsId, 10) : null
+    await openChatWithUser(parseInt(String(newId), 10), Number.isNaN(goodsId) ? null : goodsId)
+  }
+)
 
 // 通知中心相关函数
 async function showNotificationCenter() {
@@ -660,6 +963,28 @@ function handleNotificationClick(notification) {
   }
 }
 
+/** 显式「去发货」链接：标记已读并跳转订单详情（卖家可点「确认发货」） */
+async function goNotificationOrder(notification) {
+  let url = notification.actionUrl
+  if (!url && notification.relatedType === 'order' && notification.relatedId) {
+    url = `/order/${notification.relatedId}`
+  }
+  if (!url) return
+  if (!notification.isRead) {
+    try {
+      await api.post('/notification/read', null, {
+        params: { notificationId: notification.notificationId }
+      })
+      notification.isRead = true
+      if (unreadNotificationCount.value > 0) unreadNotificationCount.value--
+    } catch (e) {
+      console.error('标记通知已读失败:', e)
+    }
+  }
+  showNotifications.value = false
+  router.push(url)
+}
+
 async function markAllNotificationsRead() {
   try {
     const res = await api.post('/notification/read-all')
@@ -696,6 +1021,7 @@ function stopNotificationPolling() {
 }
 
 onUnmounted(() => {
+  clearTypingTimers()
   stopPolling()
   stopNotificationPolling()
   websocketService.disconnect()
@@ -711,36 +1037,52 @@ watch(() => userStore.userId, (newUserId) => {
 <style scoped>
 .chat-page {
   min-height: 100vh;
-  background: #f5f5f5;
+  background: #e8e8e8;
+  box-sizing: border-box;
+  /* 右侧留给悬浮按钮列（发闲置 / 消息 / 客服 / 抢券），避免与主窗重叠 */
+  padding: 16px 100px 20px 20px;
+}
+
+@media (max-width: 900px) {
+  .chat-page {
+    padding-right: 16px;
+  }
 }
 
 .chat-container {
   display: flex;
-  max-width: 1400px;
-  margin: 20px auto;
-  height: calc(100vh - 100px);
+  width: 100%;
+  max-width: min(1680px, calc(100vw - 40px - 88px));
+  margin: 0 auto;
+  height: calc(100vh - 92px);
   background: #fff;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 28px rgba(0, 0, 0, 0.12);
 }
 
 .session-list {
-  width: 300px;
-  border-right: 1px solid #e0e0e0;
+  flex: 0 0 26%;
+  width: 26%;
+  min-width: 260px;
+  max-width: 340px;
+  border-right: 1px solid #eee;
   display: flex;
   flex-direction: column;
+  background: #fafafa;
 }
 
 .session-header {
-  padding: 20px;
-  border-bottom: 1px solid #e0e0e0;
+  padding: 16px 18px;
+  border-bottom: 1px solid #eee;
+  background: #fff;
 }
 
 .session-header h2 {
   margin: 0;
-  font-size: 20px;
-  font-weight: bold;
+  font-size: 17px;
+  font-weight: 600;
+  color: #333;
 }
 
 .session-items {
@@ -750,18 +1092,19 @@ watch(() => userStore.userId, (newUserId) => {
 
 .session-item {
   display: flex;
-  padding: 15px;
+  padding: 14px 16px;
   cursor: pointer;
-  border-bottom: 1px solid #f0f0f0;
-  transition: background 0.2s;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.04);
+  transition: background 0.2s, box-shadow 0.2s;
 }
 
 .session-item:hover {
-  background: #f9f9f9;
+  background: rgba(255, 255, 255, 0.85);
 }
 
 .session-item.active {
-  background: #e8f4fd;
+  background: #f7f7f7;
+  box-shadow: inset 3px 0 0 #ffd600;
 }
 
 .notification-center.active {
@@ -814,6 +1157,7 @@ watch(() => userStore.userId, (newUserId) => {
 
 .chat-window {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -834,11 +1178,11 @@ watch(() => userStore.userId, (newUserId) => {
 }
 
 .chat-header {
-  padding: 15px 20px;
-  border-bottom: 1px solid #e0e0e0;
+  padding: 14px 18px;
+  border-bottom: 1px solid #eee;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  background: #fff;
 }
 
 .chat-header-info {
@@ -847,107 +1191,346 @@ watch(() => userStore.userId, (newUserId) => {
   gap: 12px;
 }
 
-.chat-user-name {
-  font-weight: bold;
-  font-size: 16px;
-  margin-right: 12px;
+.chat-header-info :deep(.el-avatar) {
+  border: 1px solid #eee;
 }
 
-.connection-status {
+.chat-header-text {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-user-name {
+  font-weight: 600;
+  font-size: 16px;
+  color: #333;
+  line-height: 1.3;
+}
+
+.chat-user-sub {
   font-size: 12px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: #f0f0f0;
-}
-
-.connection-status.connected {
-  color: #67c23a;
-  background: #f0f9ff;
-}
-
-.connection-status.disconnected {
-  color: #e6a23c;
-  background: #fef0e6;
+  color: #999;
+  font-weight: normal;
 }
 
 .messages-container {
   flex: 1;
   overflow-y: auto;
-  padding: 20px;
-  background: #f9f9f9;
-  min-height: 0; /* 确保flex子元素可以正确收缩 */
+  padding: 16px 16px 12px;
+  background: #f5f5f5;
+  min-height: 0;
 }
 
 .messages-list {
   min-height: 100%;
+  max-width: 100%;
+  margin: 0;
 }
 
-.message-item {
-  margin-bottom: 15px;
+.message-row {
   display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 18px;
+  width: 100%;
 }
 
-.message-item.message-sent {
+/* 己方：气泡在左、头像在最右侧（DOM 顺序为 气泡 → 头像，整行靠右） */
+.message-row.from-me {
   justify-content: flex-end;
 }
 
-.message-item.message-received {
-  justify-content: flex-start;
+.msg-avatar {
+  flex-shrink: 0;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
 }
 
-.message-content {
-  max-width: 70%;
-  padding: 10px 15px;
-  border-radius: 12px;
+.msg-avatar-me {
+  border: 2px solid #fff;
+}
+
+.chat-input-toolbar .toolbar-icon-wrap[role='button'] {
+  cursor: pointer;
+}
+
+.chat-input-toolbar .toolbar-icon-wrap[role='button']:hover {
+  opacity: 0.85;
+}
+
+.toolbar-icon-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.message-bubble-col {
+  max-width: min(75%, 520px);
+  min-width: 0;
+}
+
+.message-bubble {
+  padding: 12px 16px;
+  border-radius: 16px;
   word-wrap: break-word;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
 }
 
-.message-sent .message-content {
-  background: #409eff;
-  color: #fff;
+.message-bubble.bubble-me {
+  background: #ffd600;
+  color: #333;
+  border-bottom-right-radius: 4px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
-.message-received .message-content {
+.message-bubble.bubble-me .message-time {
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.message-bubble.bubble-peer {
   background: #fff;
   color: #333;
-  border: 1px solid #e0e0e0;
+  border: 1px solid #eee;
+  border-bottom-left-radius: 4px;
+}
+
+.message-bubble.bubble-pending,
+.message-row.message-pending-ai .bubble-pending {
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.07);
+  animation: pending-bubble-in 0.35s ease-out;
+}
+
+@keyframes pending-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.customer-pending-inner {
+  padding: 2px 0 4px;
+  min-width: 200px;
+}
+
+.pending-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.pending-icon {
+  color: #f59e0b;
+  font-size: 14px;
+  animation: pending-icon-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pending-icon-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.65;
+    transform: scale(1.08);
+  }
+}
+
+.pending-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.pending-progress {
+  height: 3px;
+  border-radius: 8px;
+  background: #e2e8f0;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.pending-progress-bar {
+  display: block;
+  height: 100%;
+  width: 35%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #38bdf8, #818cf8, #c084fc);
+  animation: pending-progress-slide 1.6s ease-in-out infinite;
+}
+
+@keyframes pending-progress-slide {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(280%);
+    opacity: 0.65;
+  }
+}
+
+.pending-dots {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+
+.pending-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #94a3b8;
+  animation: pending-dot-bounce 1.1s ease-in-out infinite;
+}
+
+.pending-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.pending-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes pending-dot-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateY(-5px);
+    opacity: 1;
+  }
 }
 
 .message-text {
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.65;
+  letter-spacing: 0.01em;
 }
 
 .message-time {
   font-size: 11px;
-  margin-top: 4px;
-  opacity: 0.7;
+  margin-top: 8px;
+  opacity: 0.75;
+  letter-spacing: 0.02em;
+}
+
+.bubble-peer .message-time {
+  color: #999;
 }
 
 .chat-input {
-  padding: 15px 20px;
-  border-top: 1px solid #e0e0e0;
-  background: #fff;
+  padding: 0;
+  border-top: 1px solid #eee;
+  background: #fafafa;
   position: relative;
   z-index: 10;
-  flex-shrink: 0; /* 防止输入区域被压缩 */
+  flex-shrink: 0;
 }
 
-.input-actions {
-  margin-top: 10px;
+.chat-input-panel {
+  background: #fff;
+  border-top: 1px solid #eee;
+}
+
+.chat-input-toolbar {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  width: 100%;
-  flex-shrink: 0; /* 防止按钮区域被压缩 */
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #f0f0f0;
+  user-select: none;
+  pointer-events: none;
+  opacity: 0.85;
 }
 
-.input-actions .el-button {
-  min-width: 100px;
-  height: 40px;
+.toolbar-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: #999;
+  font-size: 18px;
+}
+
+.chat-input-inner {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  background: #fff;
+}
+
+.chat-textarea-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-input :deep(.chat-textarea-input .el-textarea__inner) {
+  resize: none;
+  min-height: 72px !important;
+  padding: 8px 4px;
+  font-size: 14px;
+  line-height: 1.55;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  color: #333;
+}
+
+.chat-input :deep(.chat-textarea-input .el-textarea__inner:focus) {
+  box-shadow: none;
+}
+
+.chat-input :deep(.send-fab) {
+  flex-shrink: 0;
+  height: 38px;
+  padding: 0 22px;
+  font-weight: 600;
+  font-size: 14px;
+  color: #333 !important;
+  background: #ffd600 !important;
+  border: 1px solid #e6c200 !important;
+  box-shadow: none;
+}
+
+.chat-input :deep(.send-fab:hover:not(:disabled)) {
+  background: #f5d000 !important;
+  border-color: #d4b000 !important;
+}
+
+.chat-input :deep(.send-fab:disabled) {
+  opacity: 0.45;
+  background: #eee !important;
+  border-color: #ddd !important;
+  color: #999 !important;
+}
+
+.input-hint {
+  margin: 0;
+  padding: 6px 14px 10px;
+  font-size: 12px;
+  color: #bbb;
+  background: #fafafa;
+  border-top: 1px solid #f0f0f0;
 }
 
 /* 通知中心样式 */
@@ -1027,6 +1610,15 @@ watch(() => userStore.userId, (newUserId) => {
   font-size: 16px;
   font-weight: 600;
   color: #333;
+}
+
+.notification-action-row {
+  margin-top: 8px;
+}
+
+.notification-action-row .el-button {
+  padding: 0;
+  font-weight: 600;
 }
 
 .notification-content-text {

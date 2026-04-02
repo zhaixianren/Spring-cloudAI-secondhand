@@ -1,0 +1,24 @@
+server:
+  port: 8088
+
+spring:
+  application:
+    name: service-rating
+  config:
+    import: "optional:nacos:secondhand-${spring.application.name}.yml"
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/secondhand_db_rating?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:20040612ccAA}
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+  type-aliases-package: com.secondhand.entity
+
+app:
+  jwt:
+    secret: secondhand-dev-secret-secondhand-dev-secret-secondhand-dev-secret-secondhand-dev-secret
+    expire-minutes: 43200
+  upload-dir: uploads
+

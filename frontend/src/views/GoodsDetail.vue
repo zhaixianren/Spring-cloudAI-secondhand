@@ -99,12 +99,13 @@
                 </button>
               </div>
               <button 
-                class="collect-button" 
+                class="collect-button"
+                :class="{ 'is-collected': isCollected }"
                 @click="toggleCollect"
-                :disabled="collecting"
+                :disabled="collecting || isOwnGoods"
               >
-                <el-icon><Star /></el-icon>
-                <span>{{ isCollected ? '已收藏' : '收藏' }}</span>
+                <el-icon class="collect-icon"><Star /></el-icon>
+                <span>{{ isOwnGoods ? '我的商品' : (isCollected ? '已收藏' : '收藏') }}</span>
               </button>
             </div>
           </div>
@@ -116,7 +117,7 @@
     <!-- 联系卖家对话框 -->
     <el-dialog v-model="contactDialogVisible" title="联系卖家" width="400px">
       <div v-if="seller" style="text-align: center;">
-        <el-avatar :src="seller.avatarUrl || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png'" :size="80" style="margin-bottom: 20px;" />
+        <el-avatar :src="getAvatarUrl(seller.avatarUrl)" :size="80" style="margin-bottom: 20px;" />
         <h3 style="margin: 10px 0;">{{ seller.nickname || '用户' + seller.userId }}</h3>
         <div v-if="seller.phone" style="margin: 20px 0;">
           <p style="color: #666; margin-bottom: 10px;">手机号码：</p>
@@ -141,6 +142,7 @@ import { ElMessage } from 'element-plus'
 import Header from '@/components/Header.vue'
 import FloatingActions from '@/components/FloatingActions.vue'
 import api from '@/utils/api'
+import { resolveAvatarUrl } from '@/utils/avatarUrl'
 import { useUserStore } from '@/stores/user'
 
 const route = useRoute()
@@ -158,6 +160,20 @@ const currentImage = ref('')
 const contactDialogVisible = ref(false)
 const isCollected = ref(false)
 const collecting = ref(false)
+const isOwnGoods = ref(false)
+
+async function syncCollectedState(goodsId) {
+  if (!goodsId) return
+  try {
+    const checkRes = await api.get(`/collect/goods/${goodsId}/check`)
+    if (checkRes?.data?.code === 0) {
+      isCollected.value = Boolean(checkRes.data.data)
+    }
+  } catch (e) {
+    // 非阻塞校准：保持页面可用，状态沿用已有值
+    console.warn('校准收藏状态失败:', e)
+  }
+}
 
 function formatDate(dateStr) {
   if (!dateStr) return ''
@@ -183,14 +199,7 @@ function getImageUrl(url) {
 }
 
 function getAvatarUrl(url) {
-  if (!url) return '/uploads/default_avatar.png'
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    return url
-  }
-  if (url.startsWith('/')) {
-    return url
-  }
-  return '/uploads/' + url
+  return resolveAvatarUrl(url)
 }
 
 function getCreditTagType(level) {
@@ -265,7 +274,12 @@ async function loadDetail() {
       images.value = res.data.data.images || []
       seller.value = res.data.data.seller || null
       currentSellerId.value = seller.value ? seller.value.userId : null
-      isCollected.value = res.data.data.isCollected || false
+      isCollected.value = Boolean(res.data.data.isCollected)
+      isOwnGoods.value = Boolean(
+        seller.value &&
+        userStore.isLoggedIn &&
+        Number(seller.value.userId) === Number(userStore.userId)
+      )
       
       console.log('商品数据:', goods.value)
       console.log('图片数量:', images.value.length)
@@ -289,6 +303,8 @@ async function loadDetail() {
       } else {
         console.log('该商品没有图片')
       }
+      // 以 collect 服务结果为准，避免详情接口状态偶发不一致
+      await syncCollectedState(goods.value.goodsId)
       console.log('========== 加载成功 ==========')
     } else {
       console.error('获取商品详情失败:', res.data.message)
@@ -390,13 +406,17 @@ function callPhone() {
 
 async function toggleCollect() {
   if (!goods.value) return
+  if (isOwnGoods.value) {
+    ElMessage.warning('不能收藏自己的商品')
+    return
+  }
   
   collecting.value = true
   try {
     if (isCollected.value) {
       // 取消收藏
       const res = await api.delete(`/collect/goods/${goods.value.goodsId}`)
-      if (res.data.code === 0) {
+      if (res.data.code === 0 && res.data.data === true) {
         isCollected.value = false
         ElMessage.success('已取消收藏')
         // 更新收藏数
@@ -409,7 +429,7 @@ async function toggleCollect() {
     } else {
       // 收藏
       const res = await api.post(`/collect/goods/${goods.value.goodsId}`)
-      if (res.data.code === 0) {
+      if (res.data.code === 0 && res.data.data === true) {
         isCollected.value = true
         ElMessage.success('收藏成功')
         // 更新收藏数
@@ -672,6 +692,24 @@ onMounted(async () => {
 .collect-button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.collect-button.is-collected {
+  background: #ffd600;
+  color: #111;
+}
+
+.collect-button.is-collected:hover {
+  background: #ffcc00;
+}
+
+.collect-button .collect-icon {
+  color: #999;
+  transition: color 0.2s;
+}
+
+.collect-button.is-collected .collect-icon {
+  color: #f59f00;
 }
 
 .action-buttons .el-icon {

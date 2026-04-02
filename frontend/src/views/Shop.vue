@@ -34,10 +34,11 @@
               size="large" 
               @click="toggleFollow"
               :loading="following"
+              :disabled="Number(userStore.userId) === Number(shopInfo.user.userId)"
               class="follow-button"
             >
               <el-icon><Plus v-if="!isFollowing" /><Check v-else /></el-icon>
-              {{ isFollowing ? '已关注' : '关注' }}
+              {{ Number(userStore.userId) === Number(shopInfo.user.userId) ? '自己' : (isFollowing ? '已关注' : '关注') }}
             </el-button>
           </div>
         </div>
@@ -95,6 +96,8 @@ import { ElMessage } from 'element-plus'
 import Header from '@/components/Header.vue'
 import FloatingActions from '@/components/FloatingActions.vue'
 import api from '@/utils/api'
+import { resolveAvatarUrl } from '@/utils/avatarUrl'
+import { useUserStore } from '@/stores/user'
 
 const route = useRoute()
 const router = useRouter()
@@ -103,16 +106,10 @@ const shopInfo = ref(null)
 const goodsList = ref([])
 const isFollowing = ref(false)
 const following = ref(false)
+const userStore = useUserStore()
 
 function getAvatarUrl(url) {
-  if (!url) return '/uploads/default_avatar.png'
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    return url
-  }
-  if (url.startsWith('/')) {
-    return url
-  }
-  return '/uploads/' + url
+  return resolveAvatarUrl(url)
 }
 
 function getImageUrl(url) {
@@ -160,6 +157,7 @@ function goToDetail(goodsId) {
 
 async function loadShop() {
   loading.value = true
+  await userStore.checkSession()
   const userId = route.params.userId
   console.log('加载店铺信息，用户ID:', userId)
   
@@ -197,6 +195,10 @@ async function loadShop() {
 
 async function toggleFollow() {
   if (!shopInfo.value) return
+  if (userStore.isLoggedIn && Number(userStore.userId) === Number(shopInfo.value.user.userId)) {
+    ElMessage.warning('不能关注自己')
+    return
+  }
   
   following.value = true
   const userId = shopInfo.value.user.userId
@@ -205,7 +207,7 @@ async function toggleFollow() {
     if (isFollowing.value) {
       // 取消关注
       const res = await api.delete(`/follow/user/${userId}`)
-      if (res.data.code === 0) {
+      if (res.data.code === 0 && res.data.data === true) {
         isFollowing.value = false
         shopInfo.value.user.followerCount = Math.max(0, (shopInfo.value.user.followerCount || 0) - 1)
         ElMessage.success('已取消关注')
@@ -215,7 +217,7 @@ async function toggleFollow() {
     } else {
       // 关注
       const res = await api.post(`/follow/user/${userId}`)
-      if (res.data.code === 0) {
+      if (res.data.code === 0 && res.data.data === true) {
         isFollowing.value = true
         shopInfo.value.user.followerCount = (shopInfo.value.user.followerCount || 0) + 1
         ElMessage.success('关注成功')
@@ -403,6 +405,17 @@ onMounted(() => {
   gap: 4px;
 }
 </style>
+
+
+
+
+
+
+
+
+
+
+
 
 
 

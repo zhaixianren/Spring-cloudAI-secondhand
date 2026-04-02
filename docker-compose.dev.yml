@@ -1,0 +1,36 @@
+# 开发环境 Docker Compose 配置
+version: '3.8'
+
+services:
+  # MySQL 数据库（开发环境）
+  mysql:
+    image: mysql:8.0
+    container_name: secondhand-mysql-dev
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: secondhand_db
+      MYSQL_USER: secondhand_user
+      MYSQL_PASSWORD: root123456
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_dev_data:/var/lib/mysql
+      - ./init-db:/docker-entrypoint-initdb.d
+    command: 
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    networks:
+      - secondhand-network
+
+volumes:
+  mysql_dev_data:
+    driver: local
+
+networks:
+  secondhand-network:
+    driver: bridge
+
+

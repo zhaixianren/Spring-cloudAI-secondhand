@@ -1,0 +1,44 @@
+server:
+  port: 8087
+
+spring:
+  application:
+    name: service-user
+  config:
+    import: "optional:nacos:secondhand-${spring.application.name}.yml"
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/secondhand_db_user?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:20040612ccAA}
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        group: DEFAULT_GROUP
+        namespace: ${NACOS_NAMESPACE:public}
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        group: DEFAULT_GROUP
+        namespace: ${NACOS_NAMESPACE:public}
+        prefix: secondhand-${spring.application.name}
+        file-extension: yml
+        refresh-enabled: true
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+  type-aliases-package: com.secondhand.entity
+
+app:
+  jwt:
+    secret: secondhand-dev-secret-secondhand-dev-secret-secondhand-dev-secret-secondhand-dev-secret
+    expire-minutes: 43200
+  upload-dir: uploads
+  recommend-count: 5
+
+service:
+  goods:
+    base-url: http://localhost:8085
+  order:
+    base-url: http://localhost:8086
+

@@ -1,6 +1,17 @@
 import SockJS from 'sockjs-client'
 import { Stomp } from 'stompjs'
 
+/**
+ * 与后端 JwtStompChannelInterceptor 一致：STOMP CONNECT 必须带 Bearer，否则 CONNECT 被拒绝，
+ * 后续经 WebSocket 发送的消息会因 Principal 校验失败被服务端静默丢弃。
+ */
+function buildStompConnectHeaders() {
+  const token = localStorage.getItem('accessToken')
+  if (!token) return {}
+  const normalized = token.startsWith('Bearer ') ? token.slice(7) : token
+  return { Authorization: `Bearer ${normalized}` }
+}
+
 class WebSocketService {
   constructor() {
     this.stompClient = null
@@ -24,7 +35,8 @@ class WebSocketService {
       // 禁用调试信息
       this.stompClient.debug = null
       
-      this.stompClient.connect({}, 
+      this.stompClient.connect(
+        buildStompConnectHeaders(),
         (frame) => {
           console.log('✅ WebSocket连接成功!')
           console.log('连接信息:', frame)

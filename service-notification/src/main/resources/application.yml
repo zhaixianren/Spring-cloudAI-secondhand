@@ -1,0 +1,26 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: service-notification
+  config:
+    import: "optional:nacos:secondhand-${spring.application.name}.yml"
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/secondhand_db_notification?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:20040612ccAA}
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+  type-aliases-package: com.secondhand.entity
+
+app:
+  jwt:
+    # 必须与 gateway、service-user 等一致，否则订单等服务 Feign 携带的 Bearer token 在校验时会 401
+    secret: secondhand-dev-secret-secondhand-dev-secret-secondhand-dev-secret-secondhand-dev-secret
+    expire-minutes: 43200
+  upload-dir: uploads
+  recommend-count: 5
+

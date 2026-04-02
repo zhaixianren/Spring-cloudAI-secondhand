@@ -77,6 +77,69 @@
               class="pagination"
             />
           </el-tab-pane>
+          <el-tab-pane label="我的关注" name="following">
+            <el-table :data="followingList" v-loading="followingLoading" :empty-text="followingList.length === 0 ? '暂无关注' : ''">
+              <el-table-column prop="userId" label="用户ID" width="100" />
+              <el-table-column label="头像" width="90">
+                <template #default="{ row }">
+                  <el-avatar :src="getAvatarUrl(row.avatarUrl)" :size="36" />
+                </template>
+              </el-table-column>
+              <el-table-column prop="nickname" label="昵称" />
+              <el-table-column prop="address" label="地址" />
+              <el-table-column prop="followTime" label="关注时间" width="180">
+                <template #default="{ row }">{{ formatDate(row.followTime) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="200">
+                <template #default="{ row }">
+                  <el-button size="small" @click="goToShop(row.userId)">进入店铺</el-button>
+                  <el-button size="small" type="danger" @click="unfollowUser(row.userId)">取消关注</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination
+              v-model:current-page="followingPage"
+              :page-size="followingSize"
+              :total="followingTotal"
+              @current-change="loadMyFollowing"
+              class="pagination"
+            />
+          </el-tab-pane>
+          <el-tab-pane label="我的粉丝" name="followers">
+            <el-table :data="followerList" v-loading="followerLoading" :empty-text="followerList.length === 0 ? '暂无粉丝' : ''">
+              <el-table-column prop="userId" label="用户ID" width="100" />
+              <el-table-column label="头像" width="90">
+                <template #default="{ row }">
+                  <el-avatar :src="getAvatarUrl(row.avatarUrl)" :size="36" />
+                </template>
+              </el-table-column>
+              <el-table-column prop="nickname" label="昵称" />
+              <el-table-column prop="address" label="地址" />
+              <el-table-column prop="followTime" label="关注时间" width="180">
+                <template #default="{ row }">{{ formatDate(row.followTime) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="180">
+                <template #default="{ row }">
+                  <el-button size="small" @click="goToShop(row.userId)">进入店铺</el-button>
+                  <el-button
+                    size="small"
+                    type="primary"
+                    :disabled="row.isFollowing"
+                    @click="followUser(row.userId)"
+                  >
+                    {{ row.isFollowing ? '已关注' : '回关' }}
+                  </el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination
+              v-model:current-page="followerPage"
+              :page-size="followerSize"
+              :total="followerTotal"
+              @current-change="loadMyFollowers"
+              class="pagination"
+            />
+          </el-tab-pane>
           <el-tab-pane label="我的订单" name="orders">
             <div style="margin-bottom: 15px;">
               <el-button @click="$router.push('/order')" type="primary">查看全部订单</el-button>
@@ -186,6 +249,10 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import Header from '@/components/Header.vue'
 import api from '@/utils/api'
+import { resolveAvatarUrl } from '@/utils/avatarUrl'
+import { useUserStore } from '@/stores/user'
+
+const userStore = useUserStore()
 
 const activeTab = ref('info')
 const loading = ref(false)
@@ -203,12 +270,24 @@ const collectList = ref([])
 const collectPage = ref(1)
 const collectSize = ref(10)
 const collectTotal = ref(0)
+const followingLoading = ref(false)
+const followingList = ref([])
+const followingPage = ref(1)
+const followingSize = ref(10)
+const followingTotal = ref(0)
+const followerLoading = ref(false)
+const followerList = ref([])
+const followerPage = ref(1)
+const followerSize = ref(10)
+const followerTotal = ref(0)
 
 async function loadProfile() {
   try {
     const res = await api.get('/user/profile')
     if (res.data.code === 0) {
       profile.value = res.data.data
+      const au = res.data.data?.avatarUrl
+      if (au != null && au !== '') userStore.avatarUrl = au
     }
   } catch (e) {
     console.error(e)
@@ -227,6 +306,7 @@ async function handleUpdate() {
     })
     if (res.data.code === 0) {
       ElMessage.success('更新成功')
+      if (profile.value.avatarUrl) userStore.avatarUrl = profile.value.avatarUrl
     }
   } catch (e) {
     console.error('更新失败:', e)
@@ -285,6 +365,7 @@ function getStatusText(status) {
 }
 
 function getOrderStatusText(status) {
+  const s = Number(status)
   const map = { 
     0: '待付款', 
     1: '待发货', 
@@ -292,10 +373,11 @@ function getOrderStatusText(status) {
     3: '已完成', 
     4: '已取消' 
   }
-  return map[status] || '未知'
+  return map[s] || '未知'
 }
 
 function getOrderStatusType(status) {
+  const s = Number(status)
   const map = { 
     0: 'info', 
     1: 'warning', 
@@ -303,7 +385,7 @@ function getOrderStatusType(status) {
     3: 'success', 
     4: 'danger' 
   }
-  return map[status] || 'info'
+  return map[s] || 'info'
 }
 
 function getCreditTagType(level) {
@@ -325,14 +407,7 @@ function goToOrderDetail(orderId) {
 }
 
 function getAvatarUrl(url) {
-  if (!url) return 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png'
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    return url
-  }
-  if (url.startsWith('/')) {
-    return url
-  }
-  return '/uploads/' + url
+  return resolveAvatarUrl(url)
 }
 
 async function uploadAvatar(options) {
@@ -345,6 +420,7 @@ async function uploadAvatar(options) {
     })
     if (res.data.code === 0) {
       profile.value.avatarUrl = res.data.data
+      userStore.avatarUrl = res.data.data
       ElMessage.success('头像上传成功')
       // 重新加载资料
       await loadProfile()
@@ -374,6 +450,83 @@ async function loadCollects() {
   } finally {
     collectLoading.value = false
   }
+}
+
+async function loadMyFollowing() {
+  followingLoading.value = true
+  try {
+    const res = await api.get('/follow/my/following', {
+      params: { page: followingPage.value, size: followingSize.value }
+    })
+    if (res.data.code === 0) {
+      followingList.value = res.data.data.records || []
+      followingTotal.value = res.data.data.total || 0
+    }
+  } catch (e) {
+    console.error(e)
+  } finally {
+    followingLoading.value = false
+  }
+}
+
+async function loadMyFollowers() {
+  followerLoading.value = true
+  try {
+    const res = await api.get('/follow/my/followers', {
+      params: { page: followerPage.value, size: followerSize.value }
+    })
+    if (res.data.code === 0) {
+      const records = res.data.data.records || []
+      const checks = await Promise.all(
+        records.map(item => api.get(`/follow/user/${item.userId}/check`).catch(() => ({ data: { code: -1, data: false } })))
+      )
+      followerList.value = records.map((item, idx) => ({
+        ...item,
+        isFollowing: checks[idx]?.data?.code === 0 && Boolean(checks[idx]?.data?.data)
+      }))
+      followerTotal.value = res.data.data.total || 0
+    }
+  } catch (e) {
+    console.error(e)
+  } finally {
+    followerLoading.value = false
+  }
+}
+
+async function unfollowUser(userId) {
+  try {
+    const res = await api.delete(`/follow/user/${userId}`)
+    if (res.data.code === 0 && res.data.data === true) {
+      ElMessage.success('已取消关注')
+      await loadMyFollowing()
+      await loadMyFollowers()
+    } else {
+      ElMessage.error(res.data.message || '取消关注失败')
+    }
+  } catch (e) {
+    console.error(e)
+    ElMessage.error(e.response?.data?.message || '取消关注失败')
+  }
+}
+
+async function followUser(userId) {
+  try {
+    const res = await api.post(`/follow/user/${userId}`)
+    if (res.data.code === 0 && res.data.data === true) {
+      ElMessage.success('回关成功')
+      await loadMyFollowing()
+      await loadMyFollowers()
+    } else {
+      ElMessage.error(res.data.message || '回关失败')
+    }
+  } catch (e) {
+    console.error(e)
+    ElMessage.error(e.response?.data?.message || '回关失败')
+  }
+}
+
+function goToShop(userId) {
+  router.push(`/shop/${userId}`)
 }
 
 function goToGoodsDetail(goodsId) {
@@ -414,6 +567,10 @@ function formatDate(dateStr) {
 function handleTabChange(tabName) {
   if (tabName === 'collects') {
     loadCollects()
+  } else if (tabName === 'following') {
+    loadMyFollowing()
+  } else if (tabName === 'followers') {
+    loadMyFollowers()
   } else if (tabName === 'trades') {
     loadTrades()
   } else if (tabName === 'credit') {
